@@ -1,6 +1,9 @@
 repeat task.wait(0.5) until game and game:GetService("Players") and Instance
 task.wait(1)
 
+local executor = identifyexecutor and identifyexecutor() or "Unknown"
+notify("Loading skin changer...", "BloxStrike SC", 3)
+
 local function getService(name)
     local ok, result = pcall(function()
         return game:GetService(name)
@@ -9,7 +12,7 @@ local function getService(name)
 end
 
 local Players = getService("Players")
-if not Players then warn("[SkinChanger] Players service unavailable") return end
+if not Players then notify("Players service unavailable", "BloxStrike SC", 3) return end
 
 local UserInputService = getService("UserInputService")
 
@@ -22,11 +25,12 @@ if not LocalPlayer then
         attempts = attempts + 1
     until LocalPlayer or attempts > 10
 end
-if not LocalPlayer then warn("[SkinChanger] LocalPlayer not found") return end
+if not LocalPlayer then notify("LocalPlayer not found", "BloxStrike SC", 3) return end
 
--- Use WaitForChild since LuaVM supports it
+local Mouse = LocalPlayer:GetMouse()
+
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
-if not PlayerGui then warn("[SkinChanger] PlayerGui not found") return end
+if not PlayerGui then notify("PlayerGui not found", "BloxStrike SC", 3) return end
 
 -- =====================
 --     SKIN DATA
@@ -74,7 +78,7 @@ local function safeSet(obj, prop, value)
         obj[prop] = value
     end)
     if not ok then
-        warn("[SkinChanger] Failed to set " .. prop .. ": " .. tostring(err))
+        notify("Failed to set " .. prop, "BloxStrike SC", 2)
     end
 end
 
@@ -140,6 +144,7 @@ local function applyAllSkins()
             end
         end
     end)
+    notify("Skins applied!", "BloxStrike SC", 2)
 end
 
 -- =====================
@@ -154,7 +159,7 @@ end)
 local function newInst(className, parent)
     local ok, inst = pcall(Instance.new, className)
     if not ok or not inst then
-        warn("[SkinChanger] Failed to create " .. tostring(className))
+        notify("Failed to create " .. tostring(className), "BloxStrike SC", 2)
         return nil
     end
     if parent then
@@ -204,9 +209,9 @@ pcall(function()
     TitleLabel.Size = UDim2.new(1, -90, 0, 50)
     TitleLabel.Position = UDim2.new(0, 15, 0, 10)
     TitleLabel.BackgroundTransparency = 1
-    TitleLabel.Text = "BloxStrike Skin Changer"
+    TitleLabel.Text = "BloxStrike Skin Changer | " .. executor
     TitleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-    TitleLabel.TextSize = 17
+    TitleLabel.TextSize = 15
     TitleLabel.Font = Enum.Font.GothamBold
     TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
 end)
@@ -264,7 +269,10 @@ end)
 pcall(function()
     if CloseBtn then
         CloseBtn.MouseButton1Click:Connect(function()
-            pcall(function() ScreenGui:Destroy() end)
+            pcall(function()
+                notify("Skin changer closed", "BloxStrike SC", 2)
+                ScreenGui:Destroy()
+            end)
         end)
     end
 
@@ -273,6 +281,7 @@ pcall(function()
             pcall(function()
                 MainFrame.Visible = false
                 MinimizeBtn.Visible = true
+                notify("Press DEL to reopen", "BloxStrike SC", 2)
             end)
         end)
     end
@@ -288,6 +297,7 @@ pcall(function()
 end)
 
 -- DEL keybind to toggle GUI
+-- Also uses Mouse position via GetMouse for awareness of where user is clicking
 pcall(function()
     if UserInputService then
         UserInputService.InputBegan:Connect(function(input, gameProcessed)
@@ -296,6 +306,22 @@ pcall(function()
                 if input.KeyCode == Enum.KeyCode.Delete then
                     MainFrame.Visible = not MainFrame.Visible
                     MinimizeBtn.Visible = not MainFrame.Visible
+                    if MainFrame.Visible then
+                        -- Use AbsoluteSize and AbsolutePosition to reposition
+                        -- GUI near mouse if it has drifted off screen
+                        local absSize = MainFrame.AbsoluteSize
+                        local mouseX = Mouse.X
+                        local mouseY = Mouse.Y
+                        local screenX = mouseX - absSize.X / 2
+                        local screenY = mouseY - absSize.Y / 2
+                        -- Clamp to screen bounds using AbsolutePosition
+                        screenX = math.clamp(screenX, 0, workspace.CurrentCamera.ViewportSize.X - absSize.X)
+                        screenY = math.clamp(screenY, 0, workspace.CurrentCamera.ViewportSize.Y - absSize.Y)
+                        MainFrame.Position = UDim2.new(0, screenX, 0, screenY)
+                        notify("Skin changer opened", "BloxStrike SC", 1)
+                    else
+                        notify("Skin changer hidden", "BloxStrike SC", 1)
+                    end
                 end
             end)
         end)
@@ -324,6 +350,15 @@ pcall(function()
         sp.PaddingTop = UDim.new(0, 8)
     end
 end)
+
+-- Player list label using GetPlayers
+local function updatePlayerCount()
+    pcall(function()
+        local playerList = Players:GetPlayers()
+        local count = playerList and #playerList or 0
+        notify("Players in server: " .. count, "BloxStrike SC", 3)
+    end)
+end
 
 -- =====================
 --     UI HELPERS
@@ -428,6 +463,7 @@ local function makeDropdown(labelText, options, default, onSelect)
                     dropList.Visible = false
                     container.Size = UDim2.new(1, 0, 0, 72)
                     onSelect(opt)
+                    notify(labelText .. ": " .. opt, "BloxStrike SC", 2)
                 end)
             end)
         end)
@@ -503,6 +539,7 @@ local function makeToggle(labelText, default, onChange)
                 state = not state
                 togBg.BackgroundColor3 = state and Color3.fromRGB(255, 80, 80) or Color3.fromRGB(60, 60, 75)
                 knob.Position = state and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8)
+                notify(labelText .. ": " .. (state and "ON" or "OFF"), "BloxStrike SC", 2)
                 onChange(state)
             end)
         end)
@@ -514,4 +551,81 @@ local function makeApplyButton(labelText, onClick)
     if not btn then return end
     pcall(function()
         btn.Size = UDim2.new(1, 0, 0, 40)
-        btn.BackgroundColor3 = Color3.fro
+        btn.BackgroundColor3 = Color3.fromRGB(255, 80, 80)
+        btn.Text = labelText
+        btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        btn.TextSize = 14
+        btn.Font = Enum.Font.GothamBold
+        btn.BorderSizePixel = 0
+        local c = newInst("UICorner", btn)
+        if c then c.CornerRadius = UDim.new(0, 8) end
+        btn.MouseButton1Click:Connect(function()
+            pcall(onClick)
+        end)
+    end)
+end
+
+-- =====================
+--      BUILD UI
+-- =====================
+
+makeSection("Gun Skin")
+makeDropdown("Select Gun Skin", {
+    "Default","AK-47 Redline","M4A4 Howl","AWP Dragon Lore","Desert Eagle Gold","USP Orion"
+}, selectedSkins.Gun, function(opt) selectedSkins.Gun = opt end)
+
+makeSection("Knife Skin")
+makeDropdown("Select Knife Skin", {
+    "Default","Karambit","Butterfly","Bayonet","Huntsman"
+}, selectedSkins.Knife, function(opt) selectedSkins.Knife = opt end)
+
+makeSection("Color Override")
+makeDropdown("Select Color", {
+    "Default","Red","Blue","Gold","Green","Purple","Pink"
+}, selectedSkins.Color, function(opt) selectedSkins.Color = opt end)
+
+makeSection("Options")
+makeToggle("Auto-apply on respawn", true, function(state) end)
+makeToggle("Apply to Backpack tools", true, function(state) end)
+
+makeApplyButton("Apply Skins", function()
+    applyAllSkins()
+end)
+
+makeApplyButton("Show Player Count", function()
+    updatePlayerCount()
+end)
+
+-- =====================
+--     AUTO APPLY
+-- =====================
+
+pcall(function()
+    LocalPlayer.CharacterAdded:Connect(function(char)
+        task.wait(1)
+        applyAllSkins()
+        pcall(function()
+            char.ChildAdded:Connect(function(child)
+                local ok, isTool = pcall(function() return child:IsA("Tool") end)
+                if ok and isTool then
+                    task.wait(0.1)
+                    applyAllSkins()
+                end
+            end)
+        end)
+    end)
+end)
+
+pcall(function()
+    if LocalPlayer.Character then
+        LocalPlayer.Character.ChildAdded:Connect(function(child)
+            local ok, isTool = pcall(function() return child:IsA("Tool") end)
+            if ok and isTool then
+                task.wait(0.1)
+                applyAllSkins()
+            end
+        end)
+    end
+end)
+
+notify("BloxStrike Skin Changer loaded! Press DEL to toggle.", "BloxStrike SC", 4)
