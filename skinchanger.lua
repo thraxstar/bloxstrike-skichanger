@@ -1,4 +1,5 @@
-task.wait(2)
+repeat task.wait(0.5) until game and game:GetService("Players") and Instance
+task.wait(1)
 
 local function getService(name)
     local ok, result = pcall(function()
@@ -23,19 +24,8 @@ if not LocalPlayer then
 end
 if not LocalPlayer then warn("[SkinChanger] LocalPlayer not found") return end
 
-local function safeWait(parent, name, timeout)
-    timeout = timeout or 10
-    local elapsed = 0
-    while elapsed < timeout do
-        local child = parent:FindFirstChild(name)
-        if child then return child end
-        task.wait(0.5)
-        elapsed = elapsed + 0.5
-    end
-    return nil
-end
-
-local PlayerGui = safeWait(LocalPlayer, "PlayerGui")
+-- Use WaitForChild since LuaVM supports it
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 if not PlayerGui then warn("[SkinChanger] PlayerGui not found") return end
 
 -- =====================
@@ -90,24 +80,29 @@ end
 
 local function applyTextureToTool(tool, textureId, color)
     if not tool then return end
-    local ok, descendants = pcall(function() return tool:GetDescendants() end)
-    if not ok then return end
+    local ok, descendants = pcall(function()
+        return tool:GetDescendants()
+    end)
+    if not ok or not descendants then return end
 
     for _, part in ipairs(descendants) do
-        local partOk, partClass = pcall(function() return part.ClassName end)
-        if not partOk then continue end
+        local ok2, className = pcall(function() return part.ClassName end)
+        if not ok2 then continue end
 
-        if partClass == "MeshPart" then
+        if className == "MeshPart" then
             if textureId and textureId ~= "" then
                 safeSet(part, "TextureID", textureId)
             end
             if color then safeSet(part, "Color", color) end
-        elseif partClass == "SpecialMesh" then
+        elseif className == "SpecialMesh" then
             if textureId and textureId ~= "" then
                 safeSet(part, "TextureId", textureId)
             end
-        elseif part:IsA("BasePart") then
-            if color then safeSet(part, "Color", color) end
+        else
+            local ok3, isBase = pcall(function() return part:IsA("BasePart") end)
+            if ok3 and isBase then
+                if color then safeSet(part, "Color", color) end
+            end
         end
     end
 end
@@ -130,14 +125,19 @@ local function applyAllSkins()
     pcall(function()
         local character = LocalPlayer.Character
         if character then
-            for _, tool in ipairs(character:GetChildren()) do
+            local children = character:GetChildren()
+            for _, tool in ipairs(children) do
                 processTool(tool)
             end
         end
     end)
     pcall(function()
-        for _, tool in ipairs(LocalPlayer.Backpack:GetChildren()) do
-            processTool(tool)
+        local backpack = LocalPlayer:WaitForChild("Backpack")
+        if backpack then
+            local children = backpack:GetChildren()
+            for _, tool in ipairs(children) do
+                processTool(tool)
+            end
         end
     end)
 end
@@ -153,8 +153,8 @@ end)
 
 local function newInst(className, parent)
     local ok, inst = pcall(Instance.new, className)
-    if not ok then
-        warn("[SkinChanger] Failed to create " .. className)
+    if not ok or not inst then
+        warn("[SkinChanger] Failed to create " .. tostring(className))
         return nil
     end
     if parent then
@@ -173,6 +173,7 @@ pcall(function()
 end)
 
 local MainFrame = newInst("Frame", ScreenGui)
+if not MainFrame then return end
 pcall(function()
     MainFrame.Size = UDim2.new(0, 380, 0, 500)
     MainFrame.Position = UDim2.new(0.5, -190, 0.5, -250)
@@ -184,20 +185,22 @@ end)
 
 pcall(function()
     local c = newInst("UICorner", MainFrame)
-    c.CornerRadius = UDim.new(0, 10)
+    if c then c.CornerRadius = UDim.new(0, 10) end
 end)
 
 local AccentBar = newInst("Frame", MainFrame)
 pcall(function()
+    if not AccentBar then return end
     AccentBar.Size = UDim2.new(1, 0, 0, 4)
     AccentBar.BackgroundColor3 = Color3.fromRGB(255, 80, 80)
     AccentBar.BorderSizePixel = 0
     local c = newInst("UICorner", AccentBar)
-    c.CornerRadius = UDim.new(0, 10)
+    if c then c.CornerRadius = UDim.new(0, 10) end
 end)
 
 local TitleLabel = newInst("TextLabel", MainFrame)
 pcall(function()
+    if not TitleLabel then return end
     TitleLabel.Size = UDim2.new(1, -90, 0, 50)
     TitleLabel.Position = UDim2.new(0, 15, 0, 10)
     TitleLabel.BackgroundTransparency = 1
@@ -210,6 +213,7 @@ end)
 
 local function makeTopButton(text, xOffset, color)
     local btn = newInst("TextButton", MainFrame)
+    if not btn then return nil end
     pcall(function()
         btn.Size = UDim2.new(0, 30, 0, 30)
         btn.Position = UDim2.new(1, xOffset, 0, 10)
@@ -220,7 +224,7 @@ local function makeTopButton(text, xOffset, color)
         btn.Font = Enum.Font.GothamBold
         btn.BorderSizePixel = 0
         local c = newInst("UICorner", btn)
-        c.CornerRadius = UDim.new(0, 6)
+        if c then c.CornerRadius = UDim.new(0, 6) end
     end)
     return btn
 end
@@ -230,6 +234,7 @@ local CloseBtn = makeTopButton("X", -44, Color3.fromRGB(200, 50, 50))
 
 local Divider = newInst("Frame", MainFrame)
 pcall(function()
+    if not Divider then return end
     Divider.Size = UDim2.new(1, -30, 0, 1)
     Divider.Position = UDim2.new(0, 15, 0, 58)
     Divider.BackgroundColor3 = Color3.fromRGB(50, 50, 65)
@@ -238,41 +243,48 @@ end)
 
 local MinimizeBtn = newInst("TextButton", ScreenGui)
 pcall(function()
+    if not MinimizeBtn then return end
     MinimizeBtn.Size = UDim2.new(0, 40, 0, 40)
     MinimizeBtn.Position = UDim2.new(0, 10, 0.5, 0)
     MinimizeBtn.BackgroundColor3 = Color3.fromRGB(255, 80, 80)
-    MinimizeBtn.Text = "S"
+    MinimizeBtn.Text = "SC"
     MinimizeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    MinimizeBtn.TextSize = 18
+    MinimizeBtn.TextSize = 14
     MinimizeBtn.Font = Enum.Font.GothamBold
     MinimizeBtn.BorderSizePixel = 0
     MinimizeBtn.Visible = false
     local c = newInst("UICorner", MinimizeBtn)
-    c.CornerRadius = UDim.new(0, 8)
+    if c then c.CornerRadius = UDim.new(0, 8) end
 end)
 
 -- =====================
---    BUTTON CONNECTIONS
+--   BUTTON CONNECTIONS
 -- =====================
 
 pcall(function()
-    CloseBtn.MouseButton1Click:Connect(function()
-        pcall(function() ScreenGui:Destroy() end)
-    end)
-
-    MinBtn.MouseButton1Click:Connect(function()
-        pcall(function()
-            MainFrame.Visible = false
-            MinimizeBtn.Visible = true
+    if CloseBtn then
+        CloseBtn.MouseButton1Click:Connect(function()
+            pcall(function() ScreenGui:Destroy() end)
         end)
-    end)
+    end
 
-    MinimizeBtn.MouseButton1Click:Connect(function()
-        pcall(function()
-            MainFrame.Visible = true
-            MinimizeBtn.Visible = false
+    if MinBtn then
+        MinBtn.MouseButton1Click:Connect(function()
+            pcall(function()
+                MainFrame.Visible = false
+                MinimizeBtn.Visible = true
+            end)
         end)
-    end)
+    end
+
+    if MinimizeBtn then
+        MinimizeBtn.MouseButton1Click:Connect(function()
+            pcall(function()
+                MainFrame.Visible = true
+                MinimizeBtn.Visible = false
+            end)
+        end)
+    end
 end)
 
 -- DEL keybind to toggle GUI
@@ -291,6 +303,7 @@ pcall(function()
 end)
 
 local ScrollFrame = newInst("ScrollingFrame", MainFrame)
+if not ScrollFrame then return end
 pcall(function()
     ScrollFrame.Size = UDim2.new(1, -10, 1, -75)
     ScrollFrame.Position = UDim2.new(0, 5, 0, 65)
@@ -303,11 +316,13 @@ end)
 
 pcall(function()
     local ll = newInst("UIListLayout", ScrollFrame)
-    ll.Padding = UDim.new(0, 10)
+    if ll then ll.Padding = UDim.new(0, 10) end
     local sp = newInst("UIPadding", ScrollFrame)
-    sp.PaddingLeft = UDim.new(0, 10)
-    sp.PaddingRight = UDim.new(0, 10)
-    sp.PaddingTop = UDim.new(0, 8)
+    if sp then
+        sp.PaddingLeft = UDim.new(0, 10)
+        sp.PaddingRight = UDim.new(0, 10)
+        sp.PaddingTop = UDim.new(0, 8)
+    end
 end)
 
 -- =====================
@@ -316,6 +331,7 @@ end)
 
 local function makeSection(text)
     local lbl = newInst("TextLabel", ScrollFrame)
+    if not lbl then return end
     pcall(function()
         lbl.Size = UDim2.new(1, 0, 0, 24)
         lbl.BackgroundTransparency = 1
@@ -329,17 +345,19 @@ end
 
 local function makeDropdown(labelText, options, default, onSelect)
     local container = newInst("Frame", ScrollFrame)
+    if not container then return end
     pcall(function()
         container.Size = UDim2.new(1, 0, 0, 72)
         container.BackgroundColor3 = Color3.fromRGB(28, 28, 38)
         container.BorderSizePixel = 0
         container.ClipsDescendants = false
         local c = newInst("UICorner", container)
-        c.CornerRadius = UDim.new(0, 8)
+        if c then c.CornerRadius = UDim.new(0, 8) end
     end)
 
     local lbl = newInst("TextLabel", container)
     pcall(function()
+        if not lbl then return end
         lbl.Size = UDim2.new(1, -10, 0, 24)
         lbl.Position = UDim2.new(0, 10, 0, 6)
         lbl.BackgroundTransparency = 1
@@ -351,6 +369,7 @@ local function makeDropdown(labelText, options, default, onSelect)
     end)
 
     local selected = newInst("TextButton", container)
+    if not selected then return end
     pcall(function()
         selected.Size = UDim2.new(1, -20, 0, 28)
         selected.Position = UDim2.new(0, 10, 0, 34)
@@ -363,10 +382,11 @@ local function makeDropdown(labelText, options, default, onSelect)
         selected.BorderSizePixel = 0
         selected.ZIndex = 2
         local c = newInst("UICorner", selected)
-        c.CornerRadius = UDim.new(0, 6)
+        if c then c.CornerRadius = UDim.new(0, 6) end
     end)
 
     local dropList = newInst("Frame", container)
+    if not dropList then return end
     pcall(function()
         dropList.Size = UDim2.new(1, -20, 0, #options * 30 + 6)
         dropList.Position = UDim2.new(0, 10, 0, 68)
@@ -375,17 +395,20 @@ local function makeDropdown(labelText, options, default, onSelect)
         dropList.ZIndex = 20
         dropList.Visible = false
         local c = newInst("UICorner", dropList)
-        c.CornerRadius = UDim.new(0, 6)
+        if c then c.CornerRadius = UDim.new(0, 6) end
         local dl = newInst("UIListLayout", dropList)
-        dl.Padding = UDim.new(0, 2)
+        if dl then dl.Padding = UDim.new(0, 2) end
         local dp = newInst("UIPadding", dropList)
-        dp.PaddingTop = UDim.new(0, 3)
-        dp.PaddingLeft = UDim.new(0, 4)
-        dp.PaddingRight = UDim.new(0, 4)
+        if dp then
+            dp.PaddingTop = UDim.new(0, 3)
+            dp.PaddingLeft = UDim.new(0, 4)
+            dp.PaddingRight = UDim.new(0, 4)
+        end
     end)
 
     for _, opt in ipairs(options) do
         local optBtn = newInst("TextButton", dropList)
+        if not optBtn then continue end
         pcall(function()
             optBtn.Size = UDim2.new(1, 0, 0, 26)
             optBtn.BackgroundColor3 = Color3.fromRGB(50, 50, 68)
@@ -396,7 +419,7 @@ local function makeDropdown(labelText, options, default, onSelect)
             optBtn.BorderSizePixel = 0
             optBtn.ZIndex = 21
             local c = newInst("UICorner", optBtn)
-            c.CornerRadius = UDim.new(0, 4)
+            if c then c.CornerRadius = UDim.new(0, 4) end
         end)
         pcall(function()
             optBtn.MouseButton1Click:Connect(function()
@@ -424,16 +447,18 @@ end
 
 local function makeToggle(labelText, default, onChange)
     local container = newInst("Frame", ScrollFrame)
+    if not container then return end
     pcall(function()
         container.Size = UDim2.new(1, 0, 0, 44)
         container.BackgroundColor3 = Color3.fromRGB(28, 28, 38)
         container.BorderSizePixel = 0
         local c = newInst("UICorner", container)
-        c.CornerRadius = UDim.new(0, 8)
+        if c then c.CornerRadius = UDim.new(0, 8) end
     end)
 
     local lbl = newInst("TextLabel", container)
     pcall(function()
+        if not lbl then return end
         lbl.Size = UDim2.new(1, -60, 1, 0)
         lbl.Position = UDim2.new(0, 12, 0, 0)
         lbl.BackgroundTransparency = 1
@@ -445,27 +470,30 @@ local function makeToggle(labelText, default, onChange)
     end)
 
     local togBg = newInst("Frame", container)
+    if not togBg then return end
     pcall(function()
         togBg.Size = UDim2.new(0, 40, 0, 22)
         togBg.Position = UDim2.new(1, -52, 0.5, -11)
         togBg.BackgroundColor3 = default and Color3.fromRGB(255, 80, 80) or Color3.fromRGB(60, 60, 75)
         togBg.BorderSizePixel = 0
         local c = newInst("UICorner", togBg)
-        c.CornerRadius = UDim.new(1, 0)
+        if c then c.CornerRadius = UDim.new(1, 0) end
     end)
 
     local knob = newInst("Frame", togBg)
+    if not knob then return end
     pcall(function()
         knob.Size = UDim2.new(0, 16, 0, 16)
         knob.Position = default and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8)
         knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
         knob.BorderSizePixel = 0
         local c = newInst("UICorner", knob)
-        c.CornerRadius = UDim.new(1, 0)
+        if c then c.CornerRadius = UDim.new(1, 0) end
     end)
 
     local state = default
     local togBtn = newInst("TextButton", container)
+    if not togBtn then return end
     pcall(function()
         togBtn.Size = UDim2.new(1, 0, 1, 0)
         togBtn.BackgroundTransparency = 1
@@ -483,77 +511,7 @@ end
 
 local function makeApplyButton(labelText, onClick)
     local btn = newInst("TextButton", ScrollFrame)
+    if not btn then return end
     pcall(function()
         btn.Size = UDim2.new(1, 0, 0, 40)
-        btn.BackgroundColor3 = Color3.fromRGB(255, 80, 80)
-        btn.Text = labelText
-        btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-        btn.TextSize = 14
-        btn.Font = Enum.Font.GothamBold
-        btn.BorderSizePixel = 0
-        local c = newInst("UICorner", btn)
-        c.CornerRadius = UDim.new(0, 8)
-        btn.MouseButton1Click:Connect(function()
-            pcall(onClick)
-        end)
-    end)
-end
-
--- =====================
---      BUILD UI
--- =====================
-
-makeSection("Gun Skin")
-makeDropdown("Select Gun Skin", {
-    "Default","AK-47 Redline","M4A4 Howl","AWP Dragon Lore","Desert Eagle Gold","USP Orion"
-}, selectedSkins.Gun, function(opt) selectedSkins.Gun = opt end)
-
-makeSection("Knife Skin")
-makeDropdown("Select Knife Skin", {
-    "Default","Karambit","Butterfly","Bayonet","Huntsman"
-}, selectedSkins.Knife, function(opt) selectedSkins.Knife = opt end)
-
-makeSection("Color Override")
-makeDropdown("Select Color", {
-    "Default","Red","Blue","Gold","Green","Purple","Pink"
-}, selectedSkins.Color, function(opt) selectedSkins.Color = opt end)
-
-makeSection("Options")
-makeToggle("Auto-apply on respawn", true, function(state) end)
-makeToggle("Apply to Backpack tools", true, function(state) end)
-
-makeApplyButton("Apply Skins", function()
-    applyAllSkins()
-end)
-
--- =====================
---     AUTO APPLY
--- =====================
-
-pcall(function()
-    LocalPlayer.CharacterAdded:Connect(function(char)
-        task.wait(1)
-        applyAllSkins()
-        pcall(function()
-            char.ChildAdded:Connect(function(child)
-                if child:IsA("Tool") then
-                    task.wait(0.1)
-                    applyAllSkins()
-                end
-            end)
-        end)
-    end)
-end)
-
-pcall(function()
-    if LocalPlayer.Character then
-        LocalPlayer.Character.ChildAdded:Connect(function(child)
-            if child:IsA("Tool") then
-                task.wait(0.1)
-                applyAllSkins()
-            end
-        end)
-    end
-end)
-
-print("[SkinChanger] Loaded! Press DEL to toggle GUI.")
+        btn.BackgroundColor3 = Color3.fro
